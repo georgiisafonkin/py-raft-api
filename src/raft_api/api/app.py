@@ -1,4 +1,4 @@
-from collections.abc import AsyncIterator
+from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
 
 from litestar import Litestar
@@ -23,7 +23,7 @@ def create_app(
     transport: RaftTransport | None = None,
 ) -> Litestar:
     @asynccontextmanager
-    async def lifespan(app: Litestar) -> AsyncIterator[None]:
+    async def lifespan(app: Litestar) -> AsyncGenerator[None]:
         node_clock = clock or AsyncioClock(config.timeouts)
         node_store = store or MemoryStore()
         node_transport = transport or HttpTransport(

@@ -11,10 +11,10 @@ class PeerConfig(BaseModel):
 
 
 class Timeouts(BaseModel):
-    heartbeat_seconds: float = 0.05
-    election_timeout_min_seconds: float = 0.3
-    election_timeout_max_seconds: float = 0.5
-    rpc_timeout_seconds: float = 0.2
+    heartbeat_seconds: float = 5
+    election_timeout_min_seconds: float = 5
+    election_timeout_max_seconds: float = 5
+    rpc_timeout_seconds: float = 5
 
 
 class ClusterConfig(BaseModel):

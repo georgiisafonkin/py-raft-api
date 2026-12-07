@@ -1,6 +1,7 @@
 import asyncio
 import logging
 from enum import StrEnum
+from json import dumps
 from typing import Any
 
 from pydantic import BaseModel
@@ -108,6 +109,7 @@ class RaftNode:
         loop = asyncio.get_running_loop()
         future: asyncio.Future[Any] = loop.create_future()
         await self._inbox.put((message, future))
+        print(f"msg: {message}\n{dumps(self._status(), default=str, indent=4)}")
         return await future
 
     async def _run(self) -> None:
