@@ -15,6 +15,17 @@ class Log:
     def last_term(self) -> int:
         return self._entries[-1].term
 
+    def term_at(self, index: int) -> int | None:
+        if 0 <= index <= self.last_index():
+            return self._entries[index].term
+        return None
+
+    def entries_from(self, index: int) -> list[LogEntry]:
+        return self._entries[index:]
+
+    def truncate_from(self, index: int) -> None:
+        del self._entries[index:]
+
     def append(self, entry: LogEntry) -> None:
         expected = self.last_index() + 1
         if entry.index != expected:

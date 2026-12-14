@@ -15,7 +15,7 @@ def test_yaml_config_resolves_peers() -> None:
         "n2": "http://127.0.0.1:8002",
         "n3": "http://127.0.0.1:8003",
     }
-    assert node.timeouts.heartbeat_seconds == 0.05
+    assert node.timeouts.heartbeat_seconds == 0.9
 
 
 def test_unknown_node_is_rejected() -> None:

@@ -37,7 +37,7 @@ async def test_three_nodes_elect_one_leader() -> None:
         leaders = [item for item in current.values() if item.role == Role.leader]
         assert len(leaders) == 1
         leader = leaders[0]
-        assert leader.commit_index == 0
+        assert leader.commit_index == 1
         for item in current.values():
             assert item.leader_id == leader.node_id
             assert item.term == leader.term
@@ -86,7 +86,7 @@ async def test_higher_term_steps_down_leader() -> None:
                 ),
             ),
         )
-        assert reply.vote_granted is True
+        assert reply.vote_granted is False
         status = await leader.submit(StatusQuery())
         assert status.role == Role.follower
         assert status.term == before[leader_id].term + 1

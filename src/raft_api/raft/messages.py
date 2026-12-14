@@ -1,5 +1,6 @@
 from dataclasses import dataclass
 
+from raft_api.commands import Command
 from raft_api.raft.rpc import (
     AppendEntriesArgs,
     AppendEntriesReply,
@@ -39,7 +40,18 @@ class VoteReplyMsg:
 class AppendReplyMsg:
     peer_id: str
     term: int
-    reply: AppendEntriesReply
+    last_sent_index: int
+    reply: AppendEntriesReply | None
+
+
+@dataclass(frozen=True, slots=True)
+class ProposeCommand:
+    command: Command
+
+
+@dataclass(frozen=True, slots=True)
+class LogQuery:
+    pass
 
 
 @dataclass(frozen=True, slots=True)
@@ -54,5 +66,7 @@ Message = (
     | AppendEntriesRpc
     | VoteReplyMsg
     | AppendReplyMsg
+    | ProposeCommand
+    | LogQuery
     | StatusQuery
 )

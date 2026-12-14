@@ -1,3 +1,5 @@
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
 from pathlib import Path
 
 import httpx
@@ -11,17 +13,20 @@ from raft_api.transport.http import HttpTransport
 CONFIG = Path("configs/cluster.yaml")
 
 
-def _app():
+@asynccontextmanager
+async def _api_client() -> AsyncIterator[httpx.AsyncClient]:
     config = load_node_config(CONFIG, "n1")
     clock = ManualClock(Timeouts())
-    return create_app(config, clock=clock)
+    app = create_app(config, clock=clock)
+    async with app.lifespan(), httpx.AsyncClient(
+        transport=httpx.ASGITransport(app=app),
+        base_url="http://test",
+    ) as client:
+        yield client
 
 
 async def test_health_and_openapi() -> None:
-    from litestar.testing import AsyncTestClient
-
-    app = _app()
-    async with AsyncTestClient(app=app) as client:
+    async with _api_client() as client:
         health = await client.get("/v1/health")
         assert health.status_code == 200
         assert health.json() == {"status": "ok", "node_id": "n1"}
@@ -40,16 +45,14 @@ async def test_health_and_openapi() -> None:
         assert schema.status_code == 200
         assert "/v1/health" in schema.text
         assert "/v1/status" in schema.text
+        assert "/logs" in schema.json()["paths"]
 
         swagger = await client.get("/schema/swagger")
         assert swagger.status_code == 200
 
 
 async def test_request_vote_over_http() -> None:
-    from litestar.testing import AsyncTestClient
-
-    app = _app()
-    async with AsyncTestClient(app=app) as client:
+    async with _api_client() as client:
         response = await client.post(
             "/raft/request-vote",
             json={
@@ -64,6 +67,42 @@ async def test_request_vote_over_http() -> None:
 
         status = await client.get("/v1/status")
         assert status.json()["term"] == 1
+
+
+async def test_get_logs_returns_local_entries_without_sentinel() -> None:
+    async with _api_client() as client:
+        empty = await client.get("/logs")
+        assert empty.status_code == 200
+        assert empty.json() == []
+
+        entry = {
+            "index": 1,
+            "term": 2,
+            "command": {
+                "type": "put",
+                "client_id": "c",
+                "request_id": "r",
+                "key": "x",
+                "value": "y",
+            },
+        }
+        response = await client.post(
+            "/raft/append-entries",
+            json={
+                "term": 2,
+                "leader_id": "n2",
+                "prev_log_index": 0,
+                "prev_log_term": 0,
+                "entries": [entry],
+                "leader_commit": 0,
+            },
+        )
+        assert response.status_code == 200
+        assert response.json() == {"term": 2, "success": True}
+
+        actual = await client.get("/logs")
+        assert actual.status_code == 200
+        assert actual.json() == [entry]
 
 
 async def test_http_transport_posts_vote() -> None:

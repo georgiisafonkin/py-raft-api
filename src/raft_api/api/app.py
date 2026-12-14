@@ -2,10 +2,11 @@ from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
 
 from litestar import Litestar
+from litestar.logging import LoggingConfig
 from litestar.openapi import OpenAPIConfig
 
 from raft_api.api.controllers.raft_rpc import RaftRpcController
-from raft_api.api.controllers.status import StatusController
+from raft_api.api.controllers.status import StatusController, get_logs
 from raft_api.clock import AsyncioClock, Clock
 from raft_api.config import NodeConfig
 from raft_api.raft.node import RaftNode
@@ -21,6 +22,7 @@ def create_app(
     clock: Clock | None = None,
     store: PersistentStore | None = None,
     transport: RaftTransport | None = None,
+    log_level: str = "INFO",
 ) -> Litestar:
     @asynccontextmanager
     async def lifespan(app: Litestar) -> AsyncGenerator[None]:
@@ -48,7 +50,13 @@ def create_app(
             await node_transport.aclose()
 
     return Litestar(
-        route_handlers=[StatusController, RaftRpcController],
+        route_handlers=[StatusController, RaftRpcController, get_logs],
         lifespan=[lifespan],
+        logging_config=LoggingConfig(
+            loggers={
+                "raft_api": {"level": log_level},
+                "httpx": {"level": "WARNING"},
+            },
+        ),
         openapi_config=OpenAPIConfig(title="Raft API", version="0.1.0"),
     )
