@@ -6,22 +6,34 @@ import httpx
 
 from raft_api.api.app import create_app
 from raft_api.clock import ManualClock
-from raft_api.config import Timeouts, load_node_config
+from raft_api.config import load_node_config
 from raft_api.raft.rpc import RequestVoteArgs, RequestVoteReply
 from raft_api.transport.http import HttpTransport
+from tests.unit.cluster import drive
 
 CONFIG = Path("configs/cluster.yaml")
+PUT_COMMAND = {
+    "type": "put",
+    "client_id": "c1",
+    "request_id": "r1",
+    "key": "x",
+    "value": "42",
+}
 
 
 @asynccontextmanager
-async def _api_client() -> AsyncIterator[httpx.AsyncClient]:
+async def _api_client(*, single_node: bool = False) -> AsyncIterator[httpx.AsyncClient]:
     config = load_node_config(CONFIG, "n1")
-    clock = ManualClock(Timeouts())
+    if single_node:
+        config.peers = {}
+    clock = ManualClock(config.timeouts, scripted_timeouts=[0.3])
     app = create_app(config, clock=clock)
     async with app.lifespan(), httpx.AsyncClient(
         transport=httpx.ASGITransport(app=app),
         base_url="http://test",
     ) as client:
+        if single_node:
+            await drive(clock, 0.4)
         yield client
 
 
@@ -46,6 +58,7 @@ async def test_health_and_openapi() -> None:
         assert "/v1/health" in schema.text
         assert "/v1/status" in schema.text
         assert "/logs" in schema.json()["paths"]
+        assert "/add-entry" in schema.json()["paths"]
 
         swagger = await client.get("/schema/swagger")
         assert swagger.status_code == 200
@@ -78,13 +91,8 @@ async def test_get_logs_returns_local_entries_without_sentinel() -> None:
         entry = {
             "index": 1,
             "term": 2,
-            "command": {
-                "type": "put",
-                "client_id": "c",
-                "request_id": "r",
-                "key": "x",
-                "value": "y",
-            },
+            "node_id": "n2",
+            "command": {"type": "noop", "node_id": "n2"},
         }
         response = await client.post(
             "/raft/append-entries",
@@ -103,6 +111,21 @@ async def test_get_logs_returns_local_entries_without_sentinel() -> None:
         actual = await client.get("/logs")
         assert actual.status_code == 200
         assert actual.json() == [entry]
+
+        rejected = await client.post("/add-entry", json={"command": PUT_COMMAND})
+        assert rejected.status_code == 409
+        assert rejected.json()["extra"] == {"leader_id": "n2"}
+        assert (await client.get("/logs")).json() == [entry]
+
+
+async def test_add_entry_uses_leader_metadata_and_appends_to_log() -> None:
+    async with _api_client(single_node=True) as client:
+        response = await client.post("/add-entry", json={"command": PUT_COMMAND})
+        assert response.status_code == 202
+        entry = {"index": 2, "term": 1, "node_id": "n1", "command": PUT_COMMAND}
+        assert response.json() == entry
+        assert (await client.get("/logs")).json()[-1] == entry
+        assert (await client.get("/v1/status")).json()["commit_index"] == 2
 
 
 async def test_http_transport_posts_vote() -> None:

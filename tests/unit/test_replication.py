@@ -18,7 +18,9 @@ async def test_single_node_commits_its_election_entry() -> None:
         status = await node.submit(StatusQuery())
         assert status.role == Role.leader
         assert status.commit_index == 1
-        assert await node.submit(LogQuery()) == [LogEntry(index=1, term=1, command=NoopCommand())]
+        assert await node.submit(LogQuery()) == [
+            LogEntry(index=1, term=1, node_id="n1", command=NoopCommand(node_id="n1"))
+        ]
     finally:
         await stop_cluster(nodes)
 
@@ -39,6 +41,8 @@ async def test_proposal_remains_uncommitted_until_a_majority_replicates_it() -> 
         network.disconnect("n1", "n2")
         network.disconnect("n1", "n3")
         entry = await leader.submit(ProposeCommand(NoopCommand()))
+        assert entry.node_id == "n1"
+        assert entry.command == NoopCommand(node_id="n1")
         await drive(clock, 0.1)
         assert (await leader.submit(StatusQuery())).commit_index == 1
         assert await nodes["n2"].submit(LogQuery()) == [election_entry]
@@ -84,7 +88,7 @@ async def test_leader_repairs_conflicting_suffix_and_commits_through_current_ter
         await drive(clock, 0.4)
         leader = nodes["n1"]
         assert (await leader.submit(StatusQuery())).role == Role.leader
-        election_entry = LogEntry(index=3, term=3, command=NoopCommand())
+        election_entry = LogEntry(index=3, term=3, node_id="n1", command=NoopCommand(node_id="n1"))
         for store in stores.values():
             state = await store.load()
             assert state.log == [shared, leader_entry, election_entry]

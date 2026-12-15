@@ -40,6 +40,12 @@ class Role(StrEnum):
     leader = "leader"
 
 
+class NotLeaderError(RuntimeError):
+    def __init__(self, node_id: str, leader_id: str | None) -> None:
+        super().__init__(f"node {node_id} is not the leader (leader={leader_id})")
+        self.leader_id = leader_id
+
+
 class NodeStatus(BaseModel):
     node_id: str
     role: Role
@@ -262,17 +268,20 @@ class RaftNode:
 
     async def _on_propose(self, command: Command) -> LogEntry:
         if self.role != Role.leader:
-            raise RuntimeError(f"node {self.node_id} is not the leader (leader={self.leader_id})")
+            raise NotLeaderError(self.node_id, self.leader_id)
         entry = await self._append_command(command.model_copy(deep=True))
         await self._advance_leader_commit()
         self._send_updates()
         return entry.model_copy(deep=True)
 
     async def _append_command(self, command: Command) -> LogEntry:
+        if isinstance(command, NoopCommand):
+            command = NoopCommand(node_id=self.node_id)
         entry = LogEntry(
             index=self._log.last_index() + 1,
             term=self.current_term,
             command=command,
+            node_id=self.node_id,
         )
         await self._append_to_log([entry])
         return entry

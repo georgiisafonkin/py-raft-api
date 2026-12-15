@@ -5,8 +5,7 @@ from pydantic import BaseModel, Field
 
 class NoopCommand(BaseModel):
     type: Literal["noop"] = "noop"
-    client_id: str = ""
-    request_id: str = ""
+    node_id: str | None = None
 
 
 class PutCommand(BaseModel):
@@ -58,6 +57,7 @@ class LogEntry(BaseModel):
     index: int
     term: int
     command: Command
+    node_id: str | None = None
 
 
 class ApplyResult(BaseModel):

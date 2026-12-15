@@ -1,16 +1,8 @@
 from litestar import Controller, Request, get
 
 from raft_api.api.schemas import HealthResponse
-from raft_api.commands import LogEntry
-from raft_api.raft.messages import LogQuery, StatusQuery
+from raft_api.raft.messages import StatusQuery
 from raft_api.raft.node import NodeStatus, RaftNode
-
-
-@get("/logs", tags=["status"])
-async def get_logs(request: Request) -> list[LogEntry]:
-    node: RaftNode = request.app.state.node
-    entries: list[LogEntry] = await node.submit(LogQuery())
-    return entries
 
 
 class StatusController(Controller):

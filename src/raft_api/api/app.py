@@ -5,8 +5,9 @@ from litestar import Litestar
 from litestar.logging import LoggingConfig
 from litestar.openapi import OpenAPIConfig
 
+from raft_api.api.controllers.logs import add_entry, get_logs
 from raft_api.api.controllers.raft_rpc import RaftRpcController
-from raft_api.api.controllers.status import StatusController, get_logs
+from raft_api.api.controllers.status import StatusController
 from raft_api.clock import AsyncioClock, Clock
 from raft_api.config import NodeConfig
 from raft_api.raft.node import RaftNode
@@ -50,7 +51,7 @@ def create_app(
             await node_transport.aclose()
 
     return Litestar(
-        route_handlers=[StatusController, RaftRpcController, get_logs],
+        route_handlers=[StatusController, RaftRpcController, get_logs, add_entry],
         lifespan=[lifespan],
         logging_config=LoggingConfig(
             loggers={
